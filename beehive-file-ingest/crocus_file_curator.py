@@ -179,12 +179,18 @@ def process_site_data(df_site, site, settings, root_dir, dry_run, test_run, user
 
 
 def run_download_jobs(config, root_dir, dry_run: bool, selected_job: Optional[str] = None, test_run: bool = False):
-    username = config.get("username")
-    password = config.get("password")
+    username = os.environ.get("BEEHIVE_USERNAME") or config.get("username")
+    password = os.environ.get("BEEHIVE_PASSWORD") or config.get("password")
     jobs = config.get("jobs", [])
 
     if not username or not password:
-        logging.error("Username or password not provided in YAML config.")
+        logging.error(
+            "Beehive credentials not found.\n"
+            "  Set environment variables before running:\n"
+            "    export BEEHIVE_USERNAME=your_username\n"
+            "    export BEEHIVE_PASSWORD=your_password\n"
+            "  Or add 'username' and 'password' to the YAML config (not recommended for shared repos)."
+        )
         return
 
     for job in jobs:

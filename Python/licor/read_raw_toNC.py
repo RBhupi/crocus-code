@@ -10,6 +10,16 @@ import argparse
 from datetime import datetime
 
 import logging
+
+
+def _rmtree(path):
+    """Remove a directory tree, logging a warning instead of crashing if cleanup fails."""
+    try:
+        shutil.rmtree(path)
+    except OSError as e:
+        logging.warning(f"Could not fully clean up temp directory {path}: {e}")
+
+
 logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s [%(levelname)s] %(message)s",
@@ -463,8 +473,16 @@ def process_files(args, start_datetime, end_datetime):
         logging.info(f"Written combined dataset to {netcdf_filepath}")
     except Exception as e:
         logging.error(f"Failed to write NetCDF file {netcdf_filepath}: {e}")
+        if os.path.exists(netcdf_filepath):
+            try:
+                os.remove(netcdf_filepath)
+                logging.info(f"Removed corrupt NetCDF file {netcdf_filepath}")
+            except Exception as rm_e:
+                logging.warning(
+                    f"Could not remove failed NetCDF {netcdf_filepath}: {rm_e}"
+                )
 
-    shutil.rmtree(temp_data_dir)
+    _rmtree(temp_data_dir)
 
 
 

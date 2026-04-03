@@ -21,6 +21,16 @@ import argparse
 
 # Configure logging
 import logging
+
+
+def _rmtree(path):
+    """Remove a directory tree, logging a warning instead of crashing if cleanup fails."""
+    try:
+        shutil.rmtree(path)
+    except OSError as e:
+        logging.warning(f"Could not fully clean up temp directory {path}: {e}")
+
+
 logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s [%(levelname)s] %(message)s",
@@ -888,7 +898,7 @@ var_metadata = {
 
 
 def get_file_metadata(root_dir, dt):
-    metadata = extract_metadata_from_raw(root_dir, dt)
+    metadata = extract_metadata_from_raw(root_dir, dt) or {}
     metadata.update({
         'data_contact': 'Bhupendra Raut <braut@anl.gov>',
         'flux_contact': 'Sujan Pal <spal@anl.gov>',
@@ -975,26 +985,26 @@ def extract_metadata_from_raw(root_dir, reference_datetime):
                 zip_ref.extractall(temp_meta_dir)
         except zipfile.BadZipFile as e:
             logging.error(f"Failed to extract {ghg_file}: {e}")
-            shutil.rmtree(temp_meta_dir)
+            _rmtree(temp_meta_dir)
             return None
 
-        # Look for the .metadata 
+        # Look for the .metadata
         metadata_files = sorted(glob.glob(os.path.join(temp_meta_dir, "*.metadata")))
         if metadata_files:
-            metadata_file = metadata_files[0] # there should be only one 
+            metadata_file = metadata_files[0] # there should be only one
             metadata = read_metadata_file(metadata_file)
 
             # Clean up
-            shutil.rmtree(temp_meta_dir)
+            _rmtree(temp_meta_dir)
             logging.info(f"Metadata extracted successfully from {metadata_file}")
             return metadata
         else:
             logging.error(f"No .metadata file found in {ghg_file}")
-            shutil.rmtree(temp_meta_dir)
+            _rmtree(temp_meta_dir)
             return None
     else:
         logging.error(f"No .ghg files found for the date {reference_date_str}.")
-        shutil.rmtree(temp_meta_dir)
+        _rmtree(temp_meta_dir)
         return None
 
 
@@ -1069,9 +1079,15 @@ def combine_csv_files(file_paths, var_metadata):
     dataframes = []
 
     for file_path in file_paths:
-        # Read each file and attach headers
-        df = read_and_attach_headers(file_path, var_metadata)
-        dataframes.append(df)
+        try:
+            df = read_and_attach_headers(file_path, var_metadata)
+            dataframes.append(df)
+        except Exception as e:
+            logging.warning(f"Skipping {file_path}: {e}")
+
+    if not dataframes:
+        logging.error("No CSV files could be parsed for the given date range.")
+        return None
 
     # Concatenate all DataFrames along the rows
     combined_df = pd.concat(dataframes, ignore_index=True)
@@ -1119,11 +1135,13 @@ def process_files(args, start_datetime, end_datetime, var_metadata):
         logging.error("No CSV files found for the given date range.")
         return
 
-    file_metadata = get_file_metadata(root_dir, start_datetime)
+    file_metadata = get_file_metadata(root_dir, start_datetime) or {}
     combined_df = combine_csv_files(csv_files, var_metadata)
+    if combined_df is None:
+        return
     combined_ds = df_to_xarray(combined_df, var_metadata)
 
-    #Copy metadata to xaray
+    #Copy metadata to xarray
     for key, value in file_metadata.items():
         combined_ds.attrs[key] = value
 
@@ -1145,7 +1163,7 @@ def process_files(args, start_datetime, end_datetime, var_metadata):
 
     logging.info(f"Written combined dataset to {netcdf_filepath}")
 
-    shutil.rmtree(temp_csv_dir)
+    _rmtree(temp_csv_dir)
 
 
 if __name__ == "__main__":

@@ -11,6 +11,15 @@ from datetime import datetime
 import argparse
 import logging
 
+
+def _rmtree(path):
+    """Remove a directory tree, logging a warning instead of crashing if cleanup fails."""
+    try:
+        shutil.rmtree(path)
+    except OSError as e:
+        logging.warning(f"Could not fully clean up temp directory {path}: {e}")
+
+
 # Configure logging
 logging.basicConfig(
     level=logging.INFO,
@@ -253,7 +262,7 @@ def process_files(args, start_datetime, end_datetime):
 
     combined_df.dropna(axis=1, how="all").to_csv(out_filepath, index=False)
     logging.info(f"Saved combined data to {out_filepath}")
-    shutil.rmtree(temp_csv_dir)
+    _rmtree(temp_csv_dir)
 
 
 if __name__ == "__main__":

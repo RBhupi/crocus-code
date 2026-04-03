@@ -50,6 +50,11 @@ def download_beehive_files(
         urls = urls[urls.apply(lambda url: any(url.endswith(ext) for ext in extension_filter))]
     urls = urls.unique()
 
+    if len(urls) == 0:
+        logging.info(f"[INFO] Checked {destination} but no new files matched the query.")
+        logging.info(f"[SUMMARY] 0 file(s) downloaded.")
+        return []
+
     extract_date = _compile_date_extractor(date_regex) if group_by_date else None
     saved_files = []
 
@@ -84,7 +89,7 @@ def download_beehive_files(
         if _fetch_and_save_file(url, target_path, username, password):
             saved_files.append(target_path)
 
-    logging.info(f"\n[SUMMARY] {len(saved_files)} file(s) downloaded.")
+    logging.info(f"[SUMMARY] {len(saved_files)} file(s) downloaded.")
     return saved_files
 
 
@@ -159,5 +164,4 @@ def _fetch_and_save_file(url: str, filepath: str, username: str, password: str) 
 #     group_by_date=True,
 #     date_regex=r"_(\d{8})_\d{6}"
 # )
-
 
